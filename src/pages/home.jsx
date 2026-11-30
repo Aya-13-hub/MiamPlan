@@ -50,6 +50,19 @@ const SendIcon = ({ size = 18 }) => (
   </svg>
 );
 
+const SunIcon = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+  </svg>
+);
+
+const MoonIcon = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+  </svg>
+);
+
 /* ── recipe data ── */
 const recipes = [
   {
@@ -59,7 +72,7 @@ const recipes = [
     likes: "1.2k",
     rating: "4.8",
     image: "/assets/recipes/salade.png",
-    tags: ["Végétarien", "Healthy"],
+    tags: ["Végétarien", "Sans gluten"],
   },
   {
     id: 2,
@@ -68,7 +81,7 @@ const recipes = [
     likes: "1.1k",
     rating: "4.6",
     image: "/assets/recipes/pasta.png",
-    tags: ["Italien"],
+    tags: ["Plat"],
   },
   {
     id: 3,
@@ -77,7 +90,7 @@ const recipes = [
     likes: "980",
     rating: "4.7",
     image: "/assets/recipes/paella.png",
-    tags: ["Espagnole"],
+    tags: ["Plat"],
   },
   {
     id: 4,
@@ -86,7 +99,7 @@ const recipes = [
     likes: "1.5k",
     rating: "4.9",
     image: "/assets/recipes/dumplings.png",
-    tags: ["Asiatique"],
+    tags: ["Plat"],
   },
 ];
 
@@ -95,14 +108,18 @@ const recipes = [
    ════════════════════════════════════════════════════════════════ */
 function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [dark, setDark] = useState(false);
   const closeMenu = () => setMenuOpen(false);
 
   return (
-    <div className="home-page">
+    <div className={`home-page${dark ? " dark" : ""}`}>
       {/* ═══════════ NAVBAR ═══════════ */}
       <header className="navbar">
         <a href="#accueil" className="navbar-logo" onClick={closeMenu}>
-          <img src="/assets/logos/logo-green.png" alt="MiamPlan" />
+          <img
+            src={dark ? "/assets/logos/logo-white.png" : "/assets/logos/logo-green.png"}
+            alt="MiamPlan"
+          />
         </a>
 
         <button
@@ -135,6 +152,16 @@ function Home() {
             </a>
           </div>
         </nav>
+
+        <button
+          type="button"
+          className="theme-toggle"
+          onClick={() => setDark(!dark)}
+          aria-label="Changer de mode"
+        >
+          <span>{dark ? "Mode nuit" : "Mode jour"}</span>
+          {dark ? <MoonIcon size={16} /> : <SunIcon size={16} />}
+        </button>
 
         <div className="auth-buttons">
           <a href="/login" className="btn-connexion">

@@ -4,6 +4,7 @@ import logo from './logo.png';
 import salad from './salad.png';
 import topVector from './Vector.png';
 import AdminDashboard from './AdminDashboard';
+import { checkCredentials, registerUser, USER_HOME } from './auth';
 
 function App() {
   // 'auth' لصفحة Connexion / Inscription، و 'reset' لمسار استعادة كلمة المرور، و 'admin' لفضاء المدير
@@ -11,9 +12,9 @@ function App() {
   // خطوات استعادة كلمة المرور: 'email' | 'code' | 'password' | 'done'
   const [resetStep, setResetStep] = useState('email');
 
-  // /login?mode=signup ouvre directement l'onglet Inscription
+  // /register ouvre directement l'onglet Inscription, /login l'onglet Connexion
   const [isLogin, setIsLogin] = useState(
-    () => new URLSearchParams(window.location.search).get('mode') !== 'signup'
+    () => window.location.pathname.replace(/\/+$/, '') !== '/register'
   );
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -39,6 +40,7 @@ function App() {
   const [passwordError, setPasswordError] = useState('');
 
   const [loginError, setLoginError] = useState('');
+  const [signupError, setSignupError] = useState('');
 
   const codeInputsRef = useRef([]);
 
@@ -67,8 +69,30 @@ function App() {
       setLoginError("Renseignez l'adresse e-mail et le mot de passe.");
       return;
     }
-    // TODO : connexion des utilisateurs normaux via l'API Django
+    // Filtre : l'admin va au dashboard, un utilisateur va à son espace
+    const result = checkCredentials(email, password);
+    if (result.error) {
+      setLoginError(result.error);
+      return;
+    }
     setLoginError('');
+    setPassword('');
+    if (result.role === 'admin') {
+      setScreenMode('admin');
+    } else {
+      window.location.assign(USER_HOME);
+    }
+  };
+
+  const handleSignup = (e) => {
+    e.preventDefault();
+    const result = registerUser(fullName, email, password, confirmPassword);
+    if (result.error) {
+      setSignupError(result.error);
+      return;
+    }
+    setSignupError('');
+    window.location.assign(USER_HOME); // le nouvel utilisateur arrive sur son dashboard
   };
 
   const handleSendResetLink = (e) => {
@@ -157,21 +181,6 @@ function App() {
         <img src={topVector} alt="" className="top-vector-img" />
       )}
 
-      {/* أيقونة الدخول إلى فضاء المدير */}
-      {screenMode === 'auth' && (
-        <button
-          type="button"
-          className="admin-access-btn"
-          onClick={() => setScreenMode('admin')}
-          aria-label="Espace administrateur"
-        >
-          <svg width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-            <path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z" />
-            <path d="M9 12l2 2 4-4" />
-          </svg>
-        </button>
-      )}
-
       {screenMode === 'auth' ? (
         <>
           {/* القسم الأيسر: اللوجو والنصوص وتصميم السلطة */}
@@ -195,6 +204,15 @@ function App() {
           {/* القسم الأيمن: البطاقة البيضاء */}
           <div className="right-section">
             <div className="auth-card">
+              {/* زر الرجوع إلى الصفحة الرئيسية */}
+              <button
+                type="button"
+                className="auth-back-btn"
+                onClick={() => window.location.assign('/')}
+              >
+                ← Retour
+              </button>
+
               <div className="tabs-container">
                 <button
                   type="button"
@@ -314,7 +332,7 @@ function App() {
                     <p className="card-subtitle">Créez votre compte pour planifier vos repas</p>
                   </div>
 
-                  <form onSubmit={(e) => e.preventDefault()} autoComplete="off">
+                  <form onSubmit={handleSignup} autoComplete="off">
                     <div className="form-group">
                       <div className="input-wrapper">
                         <svg className="input-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -402,6 +420,8 @@ function App() {
                         </button>
                       </div>
                     </div>
+
+                    {signupError && <p className="reset-error" style={{ marginTop: '0.4rem' }}>{signupError}</p>}
 
                     <button type="submit" className="submit-btn" style={{ marginTop: '1rem' }}>
                       Créer mon compte

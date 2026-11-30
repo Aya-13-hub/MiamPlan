@@ -373,7 +373,13 @@
 .admin-access-btn:focus-visible { outline: 2px solid #0B5B2A; outline-offset: 2px; }
 
 /* ---------- Formulaires centrés verticalement (même distance en haut et en bas) ---------- */
-.page-wrapper .right-section { align-items: center; padding-top: 2rem; padding-bottom: 2rem; }
+/* Connexion / Inscription : carte centrée, même hauteur pour les deux onglets,
+   et assez d'espace en haut pour ne pas toucher l'icône admin */
+.page-wrapper .right-section { align-items: center; }
+.page-wrapper .auth-card { min-height: 620px; }
+@media (min-width: 851px) {
+  .page-wrapper .right-section { padding-top: 5rem; padding-bottom: 5rem; }
+}
 .adm-login-page .adm-login-right { align-items: center; padding-top: 2rem; padding-bottom: 2rem; }
 
 /* ---------- Mot de passe oublié : carte au centre de la page ---------- */
@@ -445,3 +451,24 @@
 @media (max-width: 850px) {
   .adm-user-form { grid-template-columns: 1fr; }
 }
+
+/* ---------- Fenêtre « Modifier l'utilisateur » ---------- */
+.adm-field-label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--title); margin-bottom: 0.4rem; }
+.adm-dialog p strong { color: var(--title); }
+
+/* ---------- Bouton « Retour » (formulaire Connexion / Inscription) ---------- */
+.auth-back-btn {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  color: #0B5B2A;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.3rem 0.7rem;
+  margin: -0.6rem 0 0.9rem -0.7rem;
+  border-radius: 50px;
+  transition: background-color .2s;
+}
+.auth-back-btn:hover { background: #E3F2D4; }
+.auth-back-btn:focus-visible { outline: 2px solid #0B5B2A; outline-offset: 2px; }

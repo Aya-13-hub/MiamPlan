@@ -1,9 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import './AdminDashboard.css';
-import logo from './logo.png';
 import logoBlanc from './logo-blanc.png';
 import salad from './salad.png';
-import topVector from './Vector.png';
 
 /* ---------- Données de démonstration (à remplacer par l'API Django) ---------- */
 const INITIAL_USERS = [
@@ -42,9 +40,6 @@ const PHOTO_BY_SLUG = Object.fromEntries(
 // photo choisie par l'admin > photo du dossier src/recipes > image par défaut
 const photoFor = (recipe) => recipe.image || PHOTO_BY_SLUG[slugify(recipe.name)] || salad;
 
-// Identifiants admin de démonstration (à remplacer par la vérification Django : is_staff)
-const ADMIN_EMAIL = 'admin@miamplan.com';
-const ADMIN_PASSWORD = 'admin123';
 
 const CATEGORIES = ['Entrée', 'Plat', 'Dessert'];
 
@@ -82,83 +77,6 @@ function Icon({ name, size = 18 }) {
       strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
       <path d={ICONS[name]} />
     </svg>
-  );
-}
-
-/* ---------- Connexion administrateur ---------- */
-function AdminLogin({ onSuccess, onBack }) {
-  const [email, setEmail] = useState('');
-  const [pass, setPass] = useState('');
-  const [show, setShow] = useState(false);
-  const [error, setError] = useState('');
-
-  const submit = (e) => {
-    e.preventDefault();
-    if (!email || !pass) {
-      setError("Renseignez l'adresse e-mail et le mot de passe.");
-      return;
-    }
-    // TODO : remplacer par POST /api/admin/login/ (Django) qui vérifie is_staff
-    if (email.trim().toLowerCase() !== ADMIN_EMAIL || pass !== ADMIN_PASSWORD) {
-      setError('Identifiants incorrects ou compte non autorisé.');
-      return;
-    }
-    setError('');
-    onSuccess();
-  };
-
-  const features = [
-    { icon: 'recipes', text: 'Ajoutez et organisez les recettes' },
-    { icon: 'ingredients', text: 'Suivez les stocks d\'ingrédients' },
-    { icon: 'users', text: 'Gérez les comptes des utilisateurs' },
-  ];
-
-  return (
-    <div className="adm-login-page">
-      <img src={topVector} alt="" className="adm-login-vector" />
-
-      <div className="adm-login-left">
-        <img src={logo} alt="MiamPlan" className="adm-login-logo" />
-        <h1>Espace administrateur</h1>
-        <p>Gérez les repas, les ingrédients et les utilisateurs de MiamPlan.</p>
-        <ul className="adm-login-features">
-          {features.map((f) => (
-            <li key={f.text}><span><Icon name={f.icon} size={16} /></span>{f.text}</li>
-          ))}
-        </ul>
-        <img src={salad} alt="" className="adm-login-salad" />
-      </div>
-
-      <div className="adm-login-right">
-        <form className="adm-login-card" onSubmit={submit} autoComplete="off">
-          <h2>Connexion administrateur</h2>
-          <p className="adm-login-sub">Réservé à l'équipe MiamPlan.</p>
-
-          <div className="adm-login-field">
-            <span className="adm-login-icon"><Icon name="mail" size={17} /></span>
-            <input type="email" placeholder="Adresse e-mail" value={email}
-              onChange={(e) => setEmail(e.target.value)} />
-          </div>
-
-          <div className="adm-login-field">
-            <span className="adm-login-icon"><Icon name="lock" size={17} /></span>
-            <input type={show ? 'text' : 'password'} placeholder="Mot de passe" value={pass}
-              autoComplete="new-password" onChange={(e) => setPass(e.target.value)} />
-            <button type="button" className="adm-login-eye" onClick={() => setShow(!show)}
-              aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}>
-              <Icon name="eye" size={18} />
-            </button>
-          </div>
-
-          {error && <p className="adm-error">{error}</p>}
-
-          <button type="submit" className="adm-green-btn adm-login-submit">
-            <Icon name="logout" size={18} /> Se connecter
-          </button>
-          <button type="button" className="adm-link" onClick={onBack}>← Retour</button>
-        </form>
-      </div>
-    </div>
   );
 }
 
@@ -522,13 +440,24 @@ function Users({ users, setUsers, query, notify, ask }) {
     notify('success', u.status === 'actif' ? `Compte de ${u.name} suspendu.` : `Compte de ${u.name} réactivé.`);
   };
 
-  const toggleRole = (u) => {
-    if (u.role === 'Administrateur' && isLastAdmin(u)) {
-      notify('error', "Échec : au moins un administrateur actif est requis.");
+  const [editing, setEditing] = useState(null); // { id, name, email, role }
+
+  const openEdit = (u) => setEditing({ id: u.id, name: u.name, email: u.email, role: u.role });
+
+  const saveEdit = () => {
+    const u = users.find((x) => x.id === editing.id);
+    if (!u) { setEditing(null); return; }
+    if (editing.role === u.role) {
+      notify('error', `Échec : ${u.name} est déjà « ${u.role} ».`);
       return;
     }
-    patch(u.id, { role: u.role === 'Administrateur' ? 'Utilisateur' : 'Administrateur' });
-    notify('success', u.role === 'Administrateur' ? `${u.name} n'est plus administrateur.` : `${u.name} est maintenant administrateur.`);
+    if (u.role === 'Administrateur' && isLastAdmin(u)) {
+      notify('error', 'Échec : au moins un administrateur actif est requis.');
+      return;
+    }
+    patch(u.id, { role: editing.role });
+    notify('success', `Rôle de ${u.name} modifié : ${editing.role}.`);
+    setEditing(null);
   };
 
   const remove = (u) => {
@@ -578,7 +507,7 @@ function Users({ users, setUsers, query, notify, ask }) {
                 <td>{u.menus}</td>
                 <td className="adm-actions">
                   <button className="adm-btn" onClick={() => toggleStatus(u)}>{u.status === 'actif' ? 'Suspendre' : 'Réactiver'}</button>
-                  <button className="adm-btn" onClick={() => toggleRole(u)}>{u.role === 'Administrateur' ? 'Retirer admin' : 'Nommer admin'}</button>
+                  <button className="adm-btn" onClick={() => openEdit(u)}>Modifier</button>
                   <button className="adm-btn adm-btn-danger-outline" onClick={() => remove(u)}>Supprimer</button>
                 </td>
               </tr>
@@ -587,6 +516,25 @@ function Users({ users, setUsers, query, notify, ask }) {
         </table>
       </div>
     </section>
+
+    {editing && (
+      <div className="adm-overlay" onClick={() => setEditing(null)}>
+        <div className="adm-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+          <h3>Modifier l'utilisateur</h3>
+          <p><strong>{editing.name}</strong><br />{editing.email}</p>
+          <label className="adm-field-label" htmlFor="adm-role-select">Rôle</label>
+          <select id="adm-role-select" className="adm-input" value={editing.role}
+            onChange={(e) => setEditing({ ...editing, role: e.target.value })}>
+            <option>Utilisateur</option>
+            <option>Administrateur</option>
+          </select>
+          <div className="adm-dialog-actions" style={{ marginTop: '1.3rem' }}>
+            <button className="adm-btn" onClick={() => setEditing(null)}>Annuler</button>
+            <button className="adm-green-btn" onClick={saveEdit}>Enregistrer</button>
+          </div>
+        </div>
+      </div>
+    )}
     </>
   );
 }
@@ -608,7 +556,6 @@ function Settings({ notify }) {
 
 /* ---------- Composant principal ---------- */
 export default function AdminDashboard({ onLogout }) {
-  const [authed, setAuthed] = useState(false);
   const [tab, setTab] = useState('dashboard');
   const [dark, setDark] = useState(false);
   const [query, setQuery] = useState('');
@@ -627,8 +574,6 @@ export default function AdminDashboard({ onLogout }) {
     const t = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(t);
   }, [toast]);
-
-  if (!authed) return <AdminLogin onSuccess={() => setAuthed(true)} onBack={onLogout} />;
 
   const go = (key) => { setTab(key); setQuery(''); };
   const searchable = ['recipes', 'ingredients', 'users'].includes(tab);
