@@ -3,8 +3,13 @@ import './App.css';
 import logo from './logo.png';
 import salad from './salad.png';
 import topVector from './Vector.png';
+import WorkspaceRouter from './WorkspaceRouter';
+import AdminDashboard from './AdminDashboard';
 
 function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [userRole, setUserRole] = useState(null); // 'admin' | 'user' | null
+
   // 'auth' لصفحة Connexion / Inscription، و 'reset' لمسار استعادة كلمة المرور
   const [screenMode, setScreenMode] = useState('auth');
   // خطوات استعادة كلمة المرور: 'email' | 'code' | 'password' | 'done'
@@ -35,6 +40,28 @@ function App() {
   const [passwordError, setPasswordError] = useState('');
 
   const codeInputsRef = useRef([]);
+
+  const handleAuthSuccess = (e) => {
+    if (e) e.preventDefault();
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    // Bedli l-email hna b l-email exact ta3 l-admin
+    if (cleanEmail === 'admin@miamplan.com') {
+      setUserRole('admin');
+    } else {
+      setUserRole('user');
+    }
+
+    setIsAuthenticated(true);
+  };
+
+  const handleLogout = () => {
+    setIsAuthenticated(false);
+    setUserRole(null);
+    setScreenMode('auth');
+    setIsLogin(true);
+  };
 
   const openForgotPassword = () => {
     setResetEmail(email || '');
@@ -129,6 +156,14 @@ function App() {
     setResetStep('done');
   };
 
+  if (isAuthenticated && userRole === 'admin') {
+    return <AdminDashboard onLogout={handleLogout} />;
+  }
+
+  if (isAuthenticated && userRole === 'user') {
+    return <WorkspaceRouter initialPage="ingredients" onLogout={handleLogout} />;
+  }
+
   return (
     <div className="page-wrapper">
       {/* الرسمة الجانبية العلوية */}
@@ -181,7 +216,7 @@ function App() {
                     <p className="card-subtitle">Connectez-vous pour accéder à votre espace.</p>
                   </div>
 
-                  <form onSubmit={(e) => e.preventDefault()} autoComplete="off">
+                  <form onSubmit={handleAuthSuccess} autoComplete="off">
                     <div className="form-group">
                       <div className="input-wrapper">
                         <svg className="input-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -249,7 +284,7 @@ function App() {
 
                   <div className="divider">Ou</div>
 
-                  <button type="button" className="google-btn">
+                  <button type="button" className="google-btn" onClick={handleAuthSuccess}>
                     <svg className="google-icon" viewBox="0 0 24 24">
                       <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z" />
                       <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.13 0-5.78-2.11-6.73-4.96H1.18v3.15C3.17 21.32 7.23 24 12 24z" />
@@ -273,7 +308,7 @@ function App() {
                     <p className="card-subtitle">Créez votre compte pour planifier vos repas</p>
                   </div>
 
-                  <form onSubmit={(e) => e.preventDefault()} autoComplete="off">
+                  <form onSubmit={handleAuthSuccess} autoComplete="off">
                     <div className="form-group">
                       <div className="input-wrapper">
                         <svg className="input-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -45,12 +45,16 @@ function CoursesIcon() {
       viewBox="0 0 24 24"
       fill="none"
       stroke="#FFFFFF"
-      strokeWidth="2.2"
+      strokeWidth="1.2"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d="M5 9h14l-1.5 9.5a2 2 0 0 1-2 1.5H8.5a2 2 0 0 1-2-1.5L5 9Z" />
-      <path d="M8.5 9l2.5-4.5M15.5 9L13 4.5M10 13v4M14 13v4" />
+      <path d="M4 10h16l-1.6 8.5a2 2 0 0 1-2 1.5H7.6a2 2 0 0 1-2-1.5L4 10Z" />
+      <path d="M8.5 10 11 5.5" />
+      <path d="M15.5 10 13 5.5" />
+      <path d="M9.5 13.5v3" />
+      <path d="M14.5 13.5v3" />
+      <path d="M6.5 13.5h11" />
     </svg>
   );
 }
