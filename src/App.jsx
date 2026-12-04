@@ -3,14 +3,19 @@ import './App.css';
 import logo from './logo.png';
 import salad from './salad.png';
 import topVector from './Vector.png';
+import AdminDashboard from './AdminDashboard';
+import { checkCredentials, registerUser, USER_HOME } from './auth';
 
 function App() {
-  // 'auth' لصفحة Connexion / Inscription، و 'reset' لمسار استعادة كلمة المرور
+  // 'auth' لصفحة Connexion / Inscription، و 'reset' لمسار استعادة كلمة المرور، و 'admin' لفضاء المدير
   const [screenMode, setScreenMode] = useState('auth');
   // خطوات استعادة كلمة المرور: 'email' | 'code' | 'password' | 'done'
   const [resetStep, setResetStep] = useState('email');
 
-  const [isLogin, setIsLogin] = useState(true);
+  // /register ouvre directement l'onglet Inscription, /login l'onglet Connexion
+  const [isLogin, setIsLogin] = useState(
+    () => window.location.pathname.replace(/\/+$/, '') !== '/register'
+  );
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -34,6 +39,9 @@ function App() {
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
 
+  const [loginError, setLoginError] = useState('');
+  const [signupError, setSignupError] = useState('');
+
   const codeInputsRef = useRef([]);
 
   const openForgotPassword = () => {
@@ -53,6 +61,38 @@ function App() {
   const backToLogin = () => {
     setIsLogin(true);
     setScreenMode('auth');
+  };
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    if (!email || !password) {
+      setLoginError("Renseignez l'adresse e-mail et le mot de passe.");
+      return;
+    }
+    // Filtre : l'admin va au dashboard, un utilisateur va à son espace
+    const result = checkCredentials(email, password);
+    if (result.error) {
+      setLoginError(result.error);
+      return;
+    }
+    setLoginError('');
+    setPassword('');
+    if (result.role === 'admin') {
+      setScreenMode('admin');
+    } else {
+      window.location.assign(USER_HOME);
+    }
+  };
+
+  const handleSignup = (e) => {
+    e.preventDefault();
+    const result = registerUser(fullName, email, password, confirmPassword);
+    if (result.error) {
+      setSignupError(result.error);
+      return;
+    }
+    setSignupError('');
+    window.location.assign(USER_HOME); // le nouvel utilisateur arrive sur son dashboard
   };
 
   const handleSendResetLink = (e) => {
@@ -129,10 +169,17 @@ function App() {
     setResetStep('done');
   };
 
+  // فضاء المدير
+  if (screenMode === 'admin') {
+    return <AdminDashboard onLogout={backToLogin} />;
+  }
+
   return (
     <div className="page-wrapper">
-      {/* الرسمة الجانبية العلوية */}
-      <img src={topVector} alt="" className="top-vector-img" />
+      {/* الرسمة الجانبية العلوية: تظهر فقط في صفحة استعادة كلمة المرور */}
+      {screenMode === 'reset' && (
+        <img src={topVector} alt="" className="top-vector-img" />
+      )}
 
       {screenMode === 'auth' ? (
         <>
@@ -157,6 +204,15 @@ function App() {
           {/* القسم الأيمن: البطاقة البيضاء */}
           <div className="right-section">
             <div className="auth-card">
+              {/* زر الرجوع إلى الصفحة الرئيسية */}
+              <button
+                type="button"
+                className="auth-back-btn"
+                onClick={() => window.location.assign('/')}
+              >
+                ← Retour
+              </button>
+
               <div className="tabs-container">
                 <button
                   type="button"
@@ -181,7 +237,7 @@ function App() {
                     <p className="card-subtitle">Connectez-vous pour accéder à votre espace.</p>
                   </div>
 
-                  <form onSubmit={(e) => e.preventDefault()} autoComplete="off">
+                  <form onSubmit={handleLogin} autoComplete="off">
                     <div className="form-group">
                       <div className="input-wrapper">
                         <svg className="input-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -239,6 +295,8 @@ function App() {
                       </button>
                     </div>
 
+                    {loginError && <p className="reset-error" style={{ marginBottom: '0.6rem' }}>{loginError}</p>}
+
                     <button type="submit" className="submit-btn">
                       <svg style={{ width: '18px', height: '18px' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
@@ -265,6 +323,7 @@ function App() {
                       Inscrivez-vous
                     </span>
                   </div>
+
                 </div>
               ) : (
                 <div className="form-content">
@@ -273,7 +332,7 @@ function App() {
                     <p className="card-subtitle">Créez votre compte pour planifier vos repas</p>
                   </div>
 
-                  <form onSubmit={(e) => e.preventDefault()} autoComplete="off">
+                  <form onSubmit={handleSignup} autoComplete="off">
                     <div className="form-group">
                       <div className="input-wrapper">
                         <svg className="input-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -361,6 +420,8 @@ function App() {
                         </button>
                       </div>
                     </div>
+
+                    {signupError && <p className="reset-error" style={{ marginTop: '0.4rem' }}>{signupError}</p>}
 
                     <button type="submit" className="submit-btn" style={{ marginTop: '1rem' }}>
                       Créer mon compte
