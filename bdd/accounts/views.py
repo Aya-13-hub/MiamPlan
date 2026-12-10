@@ -1,22 +1,30 @@
-from django.conf import settings
+import secrets
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
-from django.contrib.auth.tokens import default_token_generator
+from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
-from django.utils.encoding import force_bytes, force_str
-from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
-from rest_framework import generics, status
+from django.utils import timezone
+from rest_framework import generics
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .models import PasswordResetCode
 from .serializers import (
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
+    PasswordResetVerifySerializer,
     RegisterSerializer,
     UserSerializer,
 )
 
 User = get_user_model()
+
+CODE_TTL = timedelta(minutes=10)
+MAX_ATTEMPTS = 5
 
 
 class RegisterView(generics.CreateAPIView):
@@ -31,44 +39,84 @@ class MeView(generics.RetrieveAPIView):
         return self.request.user
 
 
+def _check_code(email, code):
+    """Retourne (user, entry) si le code est valide, sinon (None, None)."""
+    user = User.objects.filter(email__iexact=email).first()
+    if not user:
+        return None, None
+    entry = (
+        PasswordResetCode.objects.filter(user=user, used=False)
+        .order_by("-created_at")
+        .first()
+    )
+    if (
+        not entry
+        or entry.attempts >= MAX_ATTEMPTS
+        or timezone.now() - entry.created_at > CODE_TTL
+    ):
+        return None, None
+    if not check_password(code, entry.code_hash):
+        entry.attempts += 1
+        entry.save(update_fields=["attempts"])
+        return None, None
+    return user, entry
+
+
 class PasswordResetRequestView(APIView):
+    """Étape 1 : envoie un code à 6 chiffres (valable 10 minutes)."""
     permission_classes = [AllowAny]
 
     def post(self, request):
-        serializer = PasswordResetRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        email = serializer.validated_data["email"]
-
-        user = User.objects.filter(email__iexact=email).first()
+        s = PasswordResetRequestSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        user = User.objects.filter(email__iexact=s.validated_data["email"]).first()
         if user:
-            uid = urlsafe_base64_encode(force_bytes(user.pk))
-            token = default_token_generator.make_token(user)
-            link = f"{settings.FRONTEND_URL}/reset-password?uid={uid}&token={token}"
-            send_mail(
-                "Réinitialisation de votre mot de passe MiamPlan",
-                f"Cliquez sur ce lien pour choisir un nouveau mot de passe :\n{link}",
-                None,
-                [user.email],
-            )
-        return Response({"detail": "Si ce compte existe, un email a été envoyé."})
+            code = f"{secrets.randbelow(10**6):06d}"
+            PasswordResetCode.objects.filter(user=user, used=False).update(used=True)
+            PasswordResetCode.objects.create(user=user, code_hash=make_password(code))
+            print(f"CODE RESET pour {user.email} : {code}")
+            try:
+                send_mail(
+                    "Votre code MiamPlan",
+                    f"Votre code de réinitialisation : {code} (valable 10 minutes).",
+                    None,
+                    [user.email],
+                )
+            except Exception as exc:
+                print("Envoi d'e-mail impossible :", exc)
+        return Response({"detail": "Si ce compte existe, un code a été envoyé."})
+
+
+class PasswordResetVerifyView(APIView):
+    """Étape 2 : vérifie le code sans le consommer."""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        s = PasswordResetVerifySerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        user, _ = _check_code(s.validated_data["email"], s.validated_data["code"])
+        if not user:
+            return Response({"detail": "Code invalide ou expiré."}, status=400)
+        return Response({"valid": True})
 
 
 class PasswordResetConfirmView(APIView):
+    """Étape 3 : définit le nouveau mot de passe."""
     permission_classes = [AllowAny]
 
     def post(self, request):
-        serializer = PasswordResetConfirmSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
+        s = PasswordResetConfirmSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        user, entry = _check_code(d["email"], d["code"])
+        if not user:
+            return Response({"detail": "Code invalide ou expiré."}, status=400)
         try:
-            user = User.objects.get(pk=force_str(urlsafe_base64_decode(data["uid"])))
-        except (User.DoesNotExist, ValueError, TypeError, OverflowError):
-            return Response({"detail": "Lien invalide."}, status=status.HTTP_400_BAD_REQUEST)
-
-        if not default_token_generator.check_token(user, data["token"]):
-            return Response({"detail": "Lien invalide ou expiré."}, status=status.HTTP_400_BAD_REQUEST)
-
-        user.set_password(data["new_password"])
+            validate_password(d["new_password"], user)
+        except ValidationError as e:
+            return Response({"new_password": list(e.messages)}, status=400)
+        user.set_password(d["new_password"])
         user.save()
+        entry.used = True
+        entry.save(update_fields=["used"])
         return Response({"detail": "Mot de passe modifié."})
