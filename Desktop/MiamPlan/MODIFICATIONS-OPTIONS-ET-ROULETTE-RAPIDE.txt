@@ -1,0 +1,9 @@
+MiamPlan - modifications du planning aléatoire
+
+- Le bouton « Générer un menu aléatoire » est intégré à la barre Option.
+- Le bouton central superposé au planning a été retiré.
+- Les options de catégories visibles sont Entrée, Plat et Dessert.
+- Le filtre « Végétarien » a été retiré de cette barre.
+- Le tirage de toute la semaine défile plus rapidement (environ 8 changements/seconde) et conserve sa durée de 5 secondes.
+- Le bouton de changement d'un plat lance désormais une mini-roulette rapide sur cette seule case (environ 0,8 seconde).
+- Le reste du projet est conservé.

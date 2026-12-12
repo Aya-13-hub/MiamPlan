@@ -1,0 +1,8 @@
+CORRECTION DES FILTRES DE RECETTES
+
+- Le bouton Entrée affiche toutes les recettes de catégorie Entrée.
+- Le bouton Plat affiche toutes les recettes de catégorie Plat.
+- Le bouton Dessert affiche toutes les recettes de catégorie Dessert.
+- Le bouton Végétarien affiche toutes les recettes végétariennes.
+- Toutes les recettes dont le titre contient « salade » sont classées Végétarien et affichées en premier dans cette catégorie.
+- Les recherches « entrées », « plats », « desserts » et « végétarien » reconnaissent aussi les variantes avec accents et pluriels.

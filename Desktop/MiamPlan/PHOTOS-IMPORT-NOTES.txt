@@ -1,0 +1,6 @@
+Intégration des 156 recettes depuis Recettes_noms-1.pdf
+
+- Les 56 recettes numérotées 101 à 156 ont été ajoutées au catalogue.
+- Les photos disponibles dans Recettes.zip ont été associées visuellement aux intitulés du PDF.
+- L’archive source contient 155 photos pour 156 recettes : la recette n°131 (Chaussons salés) reste sans photo source et affiche le visuel de remplacement.
+- Les données nutritionnelles, ingrédients et étapes non présents dans les fichiers sources restent vides.

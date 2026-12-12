@@ -1,0 +1,6 @@
+CORRECTION DE LA CORRESPONDANCE PHOTOS / NOMS
+Les images ont été comparées visuellement aux 156 photos du PDF, dans l'ordre de lecture (ligne par ligne).
+Correspondances fiables : 154 / 156.
+Photos absentes de Recettes.zip : 43, 64.
+Pour ces recettes, un visuel neutre « Photo à ajouter » est affiché afin de ne pas montrer une mauvaise recette.
+Voir CORRESPONDANCE-PHOTOS-PDF.csv pour le détail des fichiers source.

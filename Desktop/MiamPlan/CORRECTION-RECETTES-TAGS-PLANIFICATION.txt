@@ -1,0 +1,24 @@
+CORRECTIONS MIAMPLAN — RECETTES ET PLANIFICATION MANUELLE
+
+1. Corrections des trois recettes visibles :
+   - photo_133.jpg : Samsa — catégorie Entrée.
+   - photo_134.jpg : Haricots verts à la tomate — catégorie Plat.
+   - photo_135.jpg : Chorba aux vermicelles — catégorie Entrée.
+   Les images sont associées aux noms et catégories correspondants.
+
+2. Tags :
+   Les recettes du catalogue disposent de tags descriptifs liés à leur cuisine,
+   leur type ou leur préparation. Les tags ne remplacent pas les catégories.
+
+3. Planifier une recette depuis sa fiche :
+   - Le bouton s'intitule « Planifier au planning ».
+   - La recette est mise en attente et le planning passe automatiquement en mode manuel.
+   - Une bannière affiche la recette à placer.
+   - Cliquer sur « + Ajouter » dans le jour et le repas souhaités ajoute la recette à cet emplacement.
+   - L'entrée, le plat ou le dessert est classé selon la catégorie de la recette.
+   - Les éléments manuels sont affichés dans l'ordre Entrée, Plat, Dessert.
+
+4. Correction du tirage :
+   La normalisation des accents dans normalizeCourseCategory a été corrigée.
+   « Entrée » est désormais reconnue correctement comme « Entree » pour filtrer
+   les recettes du tirage par catégorie.

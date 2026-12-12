@@ -1,0 +1,11 @@
+MIAMPLAN — CATALOGUE PHOTO ET NUTRITION
+
+Cette version utilise les noms de plats indiqués dans les planches de photos fournies par l’utilisatrice.
+Les photos sélectionnées correspondent aux numéros de ces planches (fichiers photo_001.jpg, etc.).
+
+Important :
+- Les notes (étoiles) ne sont pas inventées : elles restent vides tant que les utilisateurs n’ont pas laissé d’avis.
+- Les valeurs nutritionnelles sont remplies uniquement lorsqu’une correspondance exacte est trouvée dans les CSV DEXTRA. Elles sont par portion.
+- Les planches et CSV nutritionnels ne contiennent pas les ingrédients ni les étapes : ces champs restent vides.
+- Les origines incertaines sont indiquées « Maghreb » plutôt que d’inventer un pays.
+- Aucune recette libyenne n’est incluse.

@@ -1,0 +1,9 @@
+Corrections des catégories et tags visibles :
+- Suppression des tags génériques « Algérie / Maghreb », « International » et « Photo identifiée par le PDF fourni ».
+- Salade César : Entrée.
+- Tajine d'aubergines : Plat — tag « Plats en sauce ».
+- Poivrons farcis : Plat — tag « Plats traditionnels ».
+- Haricots verts à la tomate : Plat — tag « Plats en sauce ».
+- Chorba aux vermicelles : Plat — tag « Soupes ».
+- Foul (fèves) : Plat — tag « Salades, mezzés et légumes ».
+Les tags de classement sont affichés sur les fiches et cartes à la place des anciennes mentions génériques.

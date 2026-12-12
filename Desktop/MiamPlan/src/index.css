@@ -1,0 +1,66 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  background-color: #F1F6EC; /* اللون الجديد المطلوب للخلفية */
+}
+
+/* Thème global MiamPlan : même palette sombre que l'espace administrateur. */
+html.mp-dark,
+body.mp-dark,
+body.mp-dark #root {
+  background-color: #121A14;
+  color-scheme: dark;
+}
+
+.auth-route-wrapper.dark {
+  min-height: 100vh;
+  background: #121A14;
+}
+
+.auth-route-wrapper.dark > div:first-child > div:first-child button {
+  background: #1B261E !important;
+  border-color: #5DB31B !important;
+  color: #7FD43F !important;
+}
+
+
+/* Écran de chargement plein écran après déconnexion */
+.mp-route-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #0e2316;
+  color: #fff;
+  text-align: center;
+  font-family: Inter, sans-serif;
+}
+.mp-route-loading img {
+  width: min(220px, 55vw);
+  height: auto;
+  object-fit: contain;
+  margin-bottom: 12px;
+}
+.mp-route-loading-spinner {
+  width: 42px;
+  height: 42px;
+  border: 4px solid rgba(255,255,255,.22);
+  border-top-color: #7fd43f;
+  border-radius: 50%;
+  animation: mp-route-spin .75s linear infinite;
+}
+.mp-route-loading h2 { font-size: 20px; font-weight: 700; }
+.mp-route-loading p { color: #c9d9cd; font-size: 14px; }
+@keyframes mp-route-spin { to { transform: rotate(360deg); } }

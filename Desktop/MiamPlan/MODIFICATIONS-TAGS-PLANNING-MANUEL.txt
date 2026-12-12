@@ -1,0 +1,9 @@
+MODIFICATIONS APPLIQUEES
+
+- Ajout des tags thematiques en haut de la page Recettes : les 15 groupes demandes.
+- Retrait des etiquettes de provenance (Algerie/Maghreb) des tags affiches sur les fiches.
+- Correction des classements demandes : salade Cesar = Entree ; samsa = Dessert ; tajine d'aubergines, poivrons farcis, haricots verts a la tomate, chorba aux vermicelles et foul = Plat.
+- Dans le planning manuel, le bouton Ajouter propose maintenant deux choix : ajouter une nouvelle recette ou consulter les recettes existantes.
+- Le catalogue existant peut etre recherche et une recette selectionnee est ajoutee directement au jour/repas cible.
+
+Note : le catalogue de ce ZIP contient 155 recettes, et non 1 000 recettes completes. Les donnees source du projet indiquent que les informations nutritionnelles/ingredients manquantes n'ont pas ete inventees.

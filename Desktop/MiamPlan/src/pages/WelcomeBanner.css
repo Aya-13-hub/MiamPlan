@@ -1,0 +1,49 @@
+.mp-welcome {
+  position: relative;
+  overflow: hidden;
+  border-radius: 50px;
+  min-height: 170px;
+  display: flex;
+  align-items: center;
+  background: linear-gradient(90deg, #7fd43f 0%, #d9f2c4 55%, #f1f6ec 100%);
+}
+.mp-welcome-text {
+  position: relative;
+  z-index: 1;
+  max-width: 60%;
+  padding: 1.6rem 2.6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+}
+.mp-welcome-text h2 { margin: 0; color: #0b5b2a; font-size: 1.6rem; font-weight: 800; }
+.mp-welcome-text h3 { margin: 0; color: #0b5b2a; font-size: 1.1rem; font-weight: 700; }
+.mp-welcome-text p { margin: 0 0 0.5rem; color: #0b5b2a; font-size: 0.9rem; }
+.mp-welcome-cta {
+  background: #5db31b;
+  color: #fff;
+  border: none;
+  border-radius: 50px;
+  padding: 0.55rem 1.4rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mp-welcome-cta:hover { background: #519e16; }
+.mp-welcome-img {
+  position: absolute;
+  right: -20px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 170%;
+  max-height: 280px;
+  width: 45%;
+  object-fit: cover;
+  border-radius: 50%;
+  pointer-events: none;
+}
+@media (max-width: 700px) {
+  .mp-welcome { border-radius: 24px; }
+  .mp-welcome-text { max-width: 100%; padding: 1.2rem 1.5rem; }
+  .mp-welcome-img { display: none; }
+}
