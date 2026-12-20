@@ -276,3 +276,39 @@ class AdminSelfProtectionTests(ApiTestBase):
         other = make_user("other@example.com")
         r = self.client.delete(f"/api/admin/users/{other.id}/")
         self.assertEqual(r.status_code, 204)
+
+
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+
+from recipes.models import WeeklyPlan
+
+
+class AdminQueryCountTests(ApiTestBase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_authenticate(make_user("boss@example.com", is_staff=True))
+
+    def _list(self):
+        r = self.client.get("/api/admin/users/")
+        self.assertEqual(r.status_code, 200)
+        return r.data["results"] if isinstance(r.data, dict) else r.data
+
+    def test_menus_count_value(self):
+        user = make_user("planner@example.com")
+        WeeklyPlan.objects.create(user=user, start_date="2026-12-14", end_date="2026-12-20")
+        WeeklyPlan.objects.create(user=user, start_date="2026-12-21", end_date="2026-12-27")
+        by_email = {u["email"]: u for u in self._list()}
+        self.assertEqual(by_email["planner@example.com"]["menus"], 2)
+        self.assertEqual(by_email["boss@example.com"]["menus"], 0)
+
+    def test_query_count_does_not_grow_with_users(self):
+        for i in range(3):
+            make_user(f"u{i}@example.com")
+        with CaptureQueriesContext(connection) as small:
+            self._list()
+        for i in range(3, 10):
+            make_user(f"u{i}@example.com")
+        with CaptureQueriesContext(connection) as large:
+            self._list()
+        self.assertEqual(len(large), len(small))

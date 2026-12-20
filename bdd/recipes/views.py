@@ -3,7 +3,9 @@ from datetime import date as date_cls
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Case, IntegerField, ProtectedError, Value, When
+from django.db.models import (
+    Avg, Case, FloatField, IntegerField, OuterRef, ProtectedError, Subquery, Value, When,
+)
 from django.utils import timezone
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
@@ -29,6 +31,15 @@ MEAL_RANK = Case(
     *[When(meal_type=m, then=Value(i)) for i, m in enumerate(MEAL_ORDER)],
     default=Value(len(MEAL_ORDER)),
     output_field=IntegerField(),
+)
+
+
+# Note moyenne d'une recette, calculée en SQL (évite une requête par recette)
+_AVG_RATING = (
+    RecipeReview.objects.filter(recipe=OuterRef("pk"))
+    .values("recipe")
+    .annotate(a=Avg("rating"))
+    .values("a")
 )
 
 
@@ -94,6 +105,7 @@ class RecipeViewSet(PublicReadAdminWrite):
         qs = (
             Recipe.objects.all()
             .prefetch_related("diets", "allergens", "recipe_ingredients__ingredient")
+            .annotate(avg_rating=Subquery(_AVG_RATING, output_field=FloatField()))
             .order_by("-created_at")
         )
         p = self.request.query_params
@@ -129,6 +141,11 @@ class RecipeViewSet(PublicReadAdminWrite):
             for recipe_id, day in rows:
                 planned[recipe_id].append(day.isoformat())
         context["planned_dates"] = planned
+        # favoris de l'utilisateur : une seule requête pour toute la liste
+        context["favorite_ids"] = (
+            set(FavoriteRecipe.objects.filter(user=user).values_list("recipe_id", flat=True))
+            if user.is_authenticated else set()
+        )
         return context
 
     def perform_create(self, serializer):

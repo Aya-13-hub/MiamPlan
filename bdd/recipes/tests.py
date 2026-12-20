@@ -442,3 +442,49 @@ class PaginationTests(APITestCase):
         r = self.client.get("/api/recipes/?page=1&page_size=1000")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(len(r.data["results"]), 5)
+
+
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+
+from .models import FavoriteRecipe, RecipeReview
+
+
+class RecipeListPerformanceTests(APITestCase):
+    def setUp(self):
+        self.user = make_user()
+
+    def _list(self):
+        r = self.client.get("/api/recipes/")
+        self.assertEqual(r.status_code, 200)
+        return r.data["results"] if isinstance(r.data, dict) else r.data
+
+    def test_average_rating_value(self):
+        recipe = make_recipe("Soupe")
+        RecipeReview.objects.create(user=self.user, recipe=recipe, rating=5)
+        RecipeReview.objects.create(user=make_user("b@example.com"), recipe=recipe, rating=3)
+        make_recipe("Sans avis")
+        by_name = {item["name"]: item for item in self._list()}
+        self.assertEqual(by_name["Soupe"]["average_rating"], 4.0)
+        self.assertIsNone(by_name["Sans avis"]["average_rating"])
+
+    def test_is_favorite_flag(self):
+        fav = make_recipe("Favorite")
+        make_recipe("Autre")
+        FavoriteRecipe.objects.create(user=self.user, recipe=fav)
+        self.client.force_authenticate(self.user)
+        by_name = {item["name"]: item for item in self._list()}
+        self.assertTrue(by_name["Favorite"]["is_favorite"])
+        self.assertFalse(by_name["Autre"]["is_favorite"])
+
+    def test_query_count_does_not_grow_with_recipes(self):
+        self.client.force_authenticate(self.user)
+        for i in range(3):
+            make_recipe(f"Recette {i}")
+        with CaptureQueriesContext(connection) as small:
+            self._list()
+        for i in range(3, 13):
+            make_recipe(f"Recette {i}")
+        with CaptureQueriesContext(connection) as large:
+            self._list()
+        self.assertEqual(len(large), len(small))

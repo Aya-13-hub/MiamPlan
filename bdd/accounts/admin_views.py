@@ -1,5 +1,6 @@
 from rest_framework.exceptions import ValidationError
 from django.contrib.auth import authenticate, get_user_model
+from django.db.models import Count
 from rest_framework import serializers, viewsets
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
@@ -50,7 +51,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
             role="Administrateur" if obj.is_staff else "Utilisateur",
             status="actif" if obj.is_active else "suspendu",
             joined=obj.date_joined.date().isoformat(),
-            menus=obj.weekly_plans.count(),
+            menus=obj.menus_count if hasattr(obj, "menus_count") else obj.weekly_plans.count(),
         )
         return data
 
@@ -92,7 +93,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
 
 
 class AdminUserViewSet(viewsets.ModelViewSet):
-    queryset = User.objects.all().order_by("-date_joined")
+    queryset = User.objects.annotate(menus_count=Count("weekly_plans")).order_by("-date_joined")
     serializer_class = AdminUserSerializer
     permission_classes = [IsAdminUser]
 

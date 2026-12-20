@@ -50,10 +50,16 @@ class RecipeSerializer(serializers.ModelSerializer):
         ]
 
     def get_average_rating(self, obj):
-        avg = obj.reviews.aggregate(a=Avg("rating"))["a"]
+        if hasattr(obj, "avg_rating"):
+            avg = obj.avg_rating
+        else:
+            avg = obj.reviews.aggregate(a=Avg("rating"))["a"]
         return round(avg, 1) if avg else None
 
     def get_is_favorite(self, obj):
+        favorite_ids = self.context.get("favorite_ids")
+        if favorite_ids is not None:
+            return obj.id in favorite_ids
         request = self.context.get("request")
         if request and request.user.is_authenticated:
             return obj.favorites.filter(user=request.user).exists()
