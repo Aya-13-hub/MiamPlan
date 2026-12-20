@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
@@ -26,7 +26,7 @@ class Command(BaseCommand):
         if not recipes:
             raise CommandError("Aucune recette : lancez d'abord seed_data.")
 
-        today = date.today()
+        today = timezone.localdate()
         monday = today - timedelta(days=today.weekday())
         plan, _ = WeeklyPlan.objects.get_or_create(
             user=user,

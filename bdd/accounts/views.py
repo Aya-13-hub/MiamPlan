@@ -1,6 +1,6 @@
 import secrets
 from datetime import timedelta
-
+from rest_framework.throttling import ScopedRateThrottle
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.password_validation import validate_password
@@ -65,7 +65,8 @@ def _check_code(email, code):
 class PasswordResetRequestView(APIView):
     """Étape 1 : envoie un code à 6 chiffres (valable 10 minutes)."""
     permission_classes = [AllowAny]
-
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset"
     def post(self, request):
         s = PasswordResetRequestSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -74,7 +75,7 @@ class PasswordResetRequestView(APIView):
             code = f"{secrets.randbelow(10**6):06d}"
             PasswordResetCode.objects.filter(user=user, used=False).update(used=True)
             PasswordResetCode.objects.create(user=user, code_hash=make_password(code))
-            print(f"CODE RESET pour {user.email} : {code}")
+            
             try:
                 send_mail(
                     "Votre code MiamPlan",
@@ -90,6 +91,8 @@ class PasswordResetRequestView(APIView):
 class PasswordResetVerifyView(APIView):
     """Étape 2 : vérifie le code sans le consommer."""
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset"
 
     def post(self, request):
         s = PasswordResetVerifySerializer(data=request.data)
@@ -103,7 +106,8 @@ class PasswordResetVerifyView(APIView):
 class PasswordResetConfirmView(APIView):
     """Étape 3 : définit le nouveau mot de passe."""
     permission_classes = [AllowAny]
-
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset"
     def post(self, request):
         s = PasswordResetConfirmSerializer(data=request.data)
         s.is_valid(raise_exception=True)

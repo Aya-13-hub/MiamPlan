@@ -1,7 +1,7 @@
 from datetime import date as date_cls
 from collections import defaultdict
 from decimal import Decimal
-
+from django.utils import timezone
 from django.db import transaction
 from rest_framework.decorators import action
 from rest_framework import mixins, viewsets
@@ -203,7 +203,7 @@ class TodayMenuView(APIView):
     def get(self, request):
         raw = request.query_params.get("date")
         try:
-            day = date_cls.fromisoformat(raw) if raw else date_cls.today()
+            day = date_cls.fromisoformat(raw) if raw else timezone.localdate()
         except ValueError:
             return Response({"detail": "Format de date invalide (AAAA-MM-JJ)."}, status=400)
 

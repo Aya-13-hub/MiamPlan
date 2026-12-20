@@ -4,12 +4,14 @@ from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
-
+from rest_framework.throttling import ScopedRateThrottle
 User = get_user_model()
 
 
 class AdminLoginView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
 
     def post(self, request):
         ident = (request.data.get("email") or request.data.get("username") or "").strip()

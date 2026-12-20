@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
-from datetime import timedelta
+
 
 # Recettes
 class Recipe(models.Model):
