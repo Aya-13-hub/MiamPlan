@@ -18,6 +18,7 @@ from .models import (
     Allergen, Diet, FavoriteRecipe, Ingredient, PlannedMeal, Recipe,
     RecipeReview, ShoppingList, ShoppingListItem, UserIngredientStock, WeeklyPlan,
 )
+from .units import normalize, pretty
 from .serializers import (
     AllergenSerializer, BulkPlannedMealSerializer, DietSerializer,
     FavoriteSerializer, IngredientSerializer, PlannedMealSerializer,
@@ -210,32 +211,37 @@ class WeeklyPlanViewSet(OwnedViewSet):
         """Crée une liste de courses : ingrédients du planning moins le stock."""
         plan = self.get_object()
 
-        # (id de l'ingrédient, unité) -> quantité totale nécessaire
+        # (id de l'ingrédient, famille d'unité) -> quantité totale nécessaire.
+        # Les unités sont converties (g/kg, ml/l...) avant d'additionner.
         needs = defaultdict(Decimal)
+        display = {}
         meals = plan.planned_meals.select_related("recipe").prefetch_related(
             "recipe__recipe_ingredients"
         )
         for meal in meals:
             for ri in meal.recipe.recipe_ingredients.all():
-                needs[(ri.ingredient_id, ri.unit)] += ri.quantity
+                key, qty, unit = normalize(ri.quantity, ri.unit)
+                needs[(ri.ingredient_id, key)] += qty
+                display.setdefault((ri.ingredient_id, key), unit)
 
         if not needs:
             return Response({"detail": "Ce planning ne contient aucun repas."}, status=400)
 
-        stock = {
-            (s.ingredient_id, s.unit): s.quantity
-            for s in UserIngredientStock.objects.filter(user=request.user)
-        }
+        stock = defaultdict(Decimal)
+        for item in UserIngredientStock.objects.filter(user=request.user):
+            key, qty, _unit = normalize(item.quantity, item.unit)
+            stock[(item.ingredient_id, key)] += qty
 
         with transaction.atomic():
             shopping = ShoppingList.objects.create(user=request.user)
-            for (ingredient_id, unit), qty in sorted(needs.items()):
-                missing = qty - stock.get((ingredient_id, unit), Decimal("0"))
+            for (ingredient_id, key), qty in sorted(needs.items(), key=lambda kv: kv[0]):
+                missing = qty - stock.get((ingredient_id, key), Decimal("0"))
                 if missing > 0:
+                    quantity, unit = pretty(missing, display[(ingredient_id, key)])
                     ShoppingListItem.objects.create(
                         shopping_list=shopping,
                         ingredient_id=ingredient_id,
-                        quantity=missing,
+                        quantity=quantity.quantize(Decimal("0.01")),
                         unit=unit,
                     )
 
