@@ -38,13 +38,14 @@ class RecipeSerializer(serializers.ModelSerializer):
     recipe_ingredients = RecipeIngredientSerializer(many=True, required=False)
     average_rating = serializers.SerializerMethodField()
     is_favorite = serializers.SerializerMethodField()
+    planned_dates = serializers.SerializerMethodField()
 
     class Meta:
         model = Recipe
         fields = [
             "id", "name", "image", "dish_type", "preparation_time", "calories",
             "instructions", "diets", "allergens", "recipe_ingredients",
-            "average_rating", "is_favorite", "created_at",
+            "average_rating", "is_favorite", "planned_dates", "created_at",
         ]
 
     def get_average_rating(self, obj):
@@ -56,6 +57,13 @@ class RecipeSerializer(serializers.ModelSerializer):
         if request and request.user.is_authenticated:
             return obj.favorites.filter(user=request.user).exists()
         return False
+    def get_planned_dates(self, obj):
+        # Dates a venir ou la recette est planifiee (None hors de la liste des recettes)
+        planned = self.context.get("planned_dates")
+        if planned is None:
+            return None
+        return planned.get(obj.id, [])
+
     def validate_recipe_ingredients(self, items):
         ids = [i["ingredient"].id for i in items]
         if len(ids) != len(set(ids)):
@@ -127,6 +135,7 @@ class PlannedMealSerializer(serializers.ModelSerializer):
         model = PlannedMeal
         fields = ["id", "weekly_plan", "recipe", "recipe_detail", "date",
                   "meal_type", "meal_type_label"]
+        validators = []  # le conflit de creneau est gere dans validate()
 
     def validate_weekly_plan(self, plan):
         if plan.user != self.context["request"].user:
@@ -134,10 +143,48 @@ class PlannedMealSerializer(serializers.ModelSerializer):
         return plan
 
     def validate(self, data):
-        plan = data.get("weekly_plan") or getattr(self.instance, "weekly_plan", None)
-        date = data.get("date") or getattr(self.instance, "date", None)
+        inst = self.instance
+        plan = data.get("weekly_plan") or getattr(inst, "weekly_plan", None)
+        date = data.get("date") or getattr(inst, "date", None)
+        meal_type = data.get("meal_type") or getattr(inst, "meal_type", None)
         if plan and date and not (plan.start_date <= date <= plan.end_date):
             raise serializers.ValidationError("La date est hors de la semaine du planning.")
+        if plan and date and meal_type:
+            clash = PlannedMeal.objects.filter(weekly_plan=plan, date=date, meal_type=meal_type)
+            if inst:
+                clash = clash.exclude(pk=inst.pk)
+            existing = clash.select_related("recipe").first()
+            if existing:
+                raise serializers.ValidationError(
+                    f"Ce créneau est déjà occupé par « {existing.recipe.name} »."
+                )
+        return data
+
+
+class BulkPlannedMealSerializer(serializers.Serializer):
+    weekly_plan = serializers.PrimaryKeyRelatedField(queryset=WeeklyPlan.objects.all())
+    recipe = serializers.PrimaryKeyRelatedField(queryset=Recipe.objects.all())
+    meal_type = serializers.ChoiceField(choices=PlannedMeal.MEAL_TYPES)
+    dates = serializers.ListField(
+        child=serializers.DateField(), allow_empty=False, max_length=31
+    )
+    on_conflict = serializers.ChoiceField(choices=["fail", "skip", "replace"], default="fail")
+
+    def validate_weekly_plan(self, plan):
+        if plan.user != self.context["request"].user:
+            raise serializers.ValidationError("Planning introuvable.")
+        return plan
+
+    def validate(self, data):
+        plan = data["weekly_plan"]
+        outside = [
+            d.isoformat() for d in data["dates"]
+            if not (plan.start_date <= d <= plan.end_date)
+        ]
+        if outside:
+            raise serializers.ValidationError(
+                {"dates": "Dates hors de la semaine du planning : " + ", ".join(outside) + "."}
+            )
         return data
 
 

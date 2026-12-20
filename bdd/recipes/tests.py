@@ -215,3 +215,182 @@ class RecipePermissionTests(APITestCase):
 
     def test_invalid_filter_returns_400(self):
         self.assertEqual(self.client.get("/api/recipes/?max_time=abc").status_code, 400)
+
+class MealMomentsTests(APITestCase):
+    def setUp(self):
+        self.user = make_user()
+        self.client.force_authenticate(self.user)
+        self.recipe = make_recipe()
+        self.plan = make_plan(self.user)
+
+    def test_new_moments_are_accepted(self):
+        for meal_type in ("petit_dejeuner", "collation"):
+            r = self.client.post("/api/planning/meals/", {
+                "weekly_plan": self.plan.id, "recipe": self.recipe.id,
+                "date": self.plan.start_date.isoformat(), "meal_type": meal_type,
+            })
+            self.assertEqual(r.status_code, 201, r.data)
+
+    def test_today_menu_is_in_chronological_order(self):
+        today = timezone.localdate()
+        for meal_type in ("diner", "petit_dejeuner", "collation", "dejeuner"):
+            PlannedMeal.objects.create(
+                weekly_plan=self.plan, recipe=self.recipe, date=today, meal_type=meal_type
+            )
+        r = self.client.get("/api/planning/today/")
+        self.assertEqual(
+            [m["meal_type"] for m in r.data["meals"]],
+            ["petit_dejeuner", "dejeuner", "collation", "diner"],
+        )
+
+
+class SlotConflictTests(APITestCase):
+    def setUp(self):
+        self.user = make_user()
+        self.client.force_authenticate(self.user)
+        self.plan = make_plan(self.user)
+        self.day = self.plan.start_date
+        self.tarte = make_recipe("Tarte")
+        self.soupe = make_recipe("Soupe")
+        self.meal = PlannedMeal.objects.create(
+            weekly_plan=self.plan, recipe=self.tarte, date=self.day, meal_type="dejeuner"
+        )
+
+    def test_conflict_message_names_existing_recipe(self):
+        r = self.client.post("/api/planning/meals/", {
+            "weekly_plan": self.plan.id, "recipe": self.soupe.id,
+            "date": self.day.isoformat(), "meal_type": "dejeuner",
+        })
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Tarte", str(r.data))
+
+    def test_patch_same_slot_is_not_a_conflict(self):
+        r = self.client.patch(
+            f"/api/planning/meals/{self.meal.id}/",
+            {"recipe": self.soupe.id, "meal_type": "dejeuner"}, format="json",
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def test_patch_into_occupied_slot_is_rejected(self):
+        other = PlannedMeal.objects.create(
+            weekly_plan=self.plan, recipe=self.soupe, date=self.day, meal_type="diner"
+        )
+        r = self.client.patch(
+            f"/api/planning/meals/{other.id}/", {"meal_type": "dejeuner"}, format="json"
+        )
+        self.assertEqual(r.status_code, 400)
+
+
+class BulkPlanningTests(APITestCase):
+    URL = "/api/planning/meals/bulk/"
+
+    def setUp(self):
+        self.user = make_user()
+        self.client.force_authenticate(self.user)
+        self.recipe = make_recipe("Couscous")
+        self.plan = make_plan(self.user)
+        start = self.plan.start_date
+        self.days = [start + timedelta(days=i) for i in range(3)]
+
+    def _post(self, **extra):
+        payload = {
+            "weekly_plan": self.plan.id, "recipe": self.recipe.id,
+            "meal_type": "dejeuner", "dates": [d.isoformat() for d in self.days],
+        }
+        payload.update(extra)
+        return self.client.post(self.URL, payload, format="json")
+
+    def _occupy(self, day):
+        return PlannedMeal.objects.create(
+            weekly_plan=self.plan, recipe=make_recipe("Tarte"), date=day, meal_type="dejeuner"
+        )
+
+    def test_bulk_creates_meals(self):
+        r = self._post()
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(len(r.data["created"]), 3)
+        self.assertEqual(PlannedMeal.objects.count(), 3)
+
+    def test_bulk_conflict_returns_409_and_creates_nothing(self):
+        self._occupy(self.days[1])
+        r = self._post()
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(len(r.data["conflicts"]), 1)
+        self.assertEqual(r.data["conflicts"][0]["recipe"], "Tarte")
+        self.assertEqual(PlannedMeal.objects.count(), 1)
+
+    def test_bulk_skip_keeps_existing_meal(self):
+        existing = self._occupy(self.days[1])
+        r = self._post(on_conflict="skip")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(len(r.data["created"]), 2)
+        self.assertEqual(r.data["skipped"], [self.days[1].isoformat()])
+        existing.refresh_from_db()
+        self.assertEqual(existing.recipe.name, "Tarte")
+
+    def test_bulk_replace_overwrites_existing_meal(self):
+        existing = self._occupy(self.days[1])
+        r = self._post(on_conflict="replace")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.data["replaced"], [self.days[1].isoformat()])
+        self.assertEqual(len(r.data["created"]), 2)
+        existing.refresh_from_db()
+        self.assertEqual(existing.recipe, self.recipe)
+
+    def test_bulk_rejects_dates_outside_week(self):
+        outside = (self.plan.end_date + timedelta(days=1)).isoformat()
+        r = self._post(dates=[outside])
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(PlannedMeal.objects.count(), 0)
+
+    def test_bulk_rejects_other_users_plan(self):
+        other_plan = make_plan(make_user("other@example.com"))
+        r = self._post(
+            weekly_plan=other_plan.id, dates=[other_plan.start_date.isoformat()]
+        )
+        self.assertEqual(r.status_code, 400)
+
+    def test_bulk_requires_at_least_one_date(self):
+        self.assertEqual(self._post(dates=[]).status_code, 400)
+
+
+class PlannedRecipeIndicatorTests(APITestCase):
+    def setUp(self):
+        self.user = make_user()
+        self.recipe = make_recipe("Soupe")
+        self.today = timezone.localdate()
+
+    def _recipe_entry(self):
+        r = self.client.get("/api/recipes/")
+        self.assertEqual(r.status_code, 200)
+        results = r.data["results"] if isinstance(r.data, dict) else r.data
+        return next(item for item in results if item["id"] == self.recipe.id)
+
+    def test_recipe_list_shows_planned_dates(self):
+        plan = make_plan(self.user)
+        PlannedMeal.objects.create(
+            weekly_plan=plan, recipe=self.recipe, date=self.today, meal_type="diner"
+        )
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self._recipe_entry()["planned_dates"], [self.today.isoformat()])
+
+    def test_past_meals_are_not_counted(self):
+        past_start = self.today - timedelta(days=14)
+        plan = make_plan(self.user, start=past_start)
+        PlannedMeal.objects.create(
+            weekly_plan=plan, recipe=self.recipe, date=past_start, meal_type="diner"
+        )
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self._recipe_entry()["planned_dates"], [])
+
+    def test_anonymous_gets_empty_list(self):
+        self.assertEqual(self._recipe_entry()["planned_dates"], [])
+
+    def test_other_users_meals_are_not_shown(self):
+        other = make_user("other@example.com")
+        plan = make_plan(other)
+        PlannedMeal.objects.create(
+            weekly_plan=plan, recipe=self.recipe, date=self.today, meal_type="diner"
+        )
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self._recipe_entry()["planned_dates"], [])

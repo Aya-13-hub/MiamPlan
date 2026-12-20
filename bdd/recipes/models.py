@@ -256,7 +256,9 @@ class WeeklyPlan(models.Model):
 # Repas planifiés
 class PlannedMeal(models.Model):
     MEAL_TYPES = [
+        ('petit_dejeuner', 'Petit-déjeuner'),
         ('dejeuner', 'Déjeuner'),
+        ('collation', 'Collation'),
         ('diner', 'Dîner'),
     ]
 
