@@ -131,6 +131,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
     ),
+    "DEFAULT_PAGINATION_CLASS": "recipes.pagination.OptionalPagination",
     "DEFAULT_THROTTLE_RATES": {
         "login": "10/min",
         "password_reset": "10/hour",

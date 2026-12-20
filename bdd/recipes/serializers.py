@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Avg
 from rest_framework import serializers
 
@@ -76,6 +77,7 @@ class RecipeSerializer(serializers.ModelSerializer):
         for item in items:
             RecipeIngredient.objects.create(recipe=recipe, **item)
 
+    @transaction.atomic
     def create(self, validated_data):
         items = validated_data.pop("recipe_ingredients", [])
         diets = validated_data.pop("diets", [])
@@ -86,6 +88,7 @@ class RecipeSerializer(serializers.ModelSerializer):
         self._save_ingredients(recipe, items)
         return recipe
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         items = validated_data.pop("recipe_ingredients", None)
         diets = validated_data.pop("diets", None)

@@ -394,3 +394,51 @@ class PlannedRecipeIndicatorTests(APITestCase):
         )
         self.client.force_authenticate(self.user)
         self.assertEqual(self._recipe_entry()["planned_dates"], [])
+
+
+class ProtectedDeleteTests(APITestCase):
+    def setUp(self):
+        self.admin = make_user("boss@example.com", is_staff=True)
+        self.client.force_authenticate(self.admin)
+
+    def test_deleting_used_ingredient_returns_409(self):
+        flour = Ingredient.objects.create(name="Farine")
+        make_recipe("Crêpes", [(flour, 300, "g")])
+        r = self.client.delete(f"/api/ingredients/{flour.id}/")
+        self.assertEqual(r.status_code, 409)
+        self.assertTrue(Ingredient.objects.filter(pk=flour.pk).exists())
+
+    def test_deleting_unused_ingredient_works(self):
+        salt = Ingredient.objects.create(name="Sel")
+        r = self.client.delete(f"/api/ingredients/{salt.id}/")
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(Ingredient.objects.filter(pk=salt.pk).exists())
+
+    def test_normal_user_still_cannot_delete(self):
+        salt = Ingredient.objects.create(name="Sel")
+        self.client.force_authenticate(make_user("simple@example.com"))
+        r = self.client.delete(f"/api/ingredients/{salt.id}/")
+        self.assertEqual(r.status_code, 403)
+
+
+class PaginationTests(APITestCase):
+    def setUp(self):
+        for i in range(5):
+            make_recipe(f"Recette {i}")
+
+    def test_without_page_returns_plain_list(self):
+        r = self.client.get("/api/recipes/")
+        self.assertIsInstance(r.data, list)
+        self.assertEqual(len(r.data), 5)
+
+    def test_with_page_returns_paginated_object(self):
+        r = self.client.get("/api/recipes/?page=1&page_size=2")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["count"], 5)
+        self.assertEqual(len(r.data["results"]), 2)
+        self.assertIsNotNone(r.data["next"])
+
+    def test_page_size_is_capped(self):
+        r = self.client.get("/api/recipes/?page=1&page_size=1000")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.data["results"]), 5)
