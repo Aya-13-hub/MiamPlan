@@ -10,7 +10,10 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "email", "full_name", "gender", "password"]
+        fields = [
+            "id", "email", "full_name", "gender", "password",
+            "diet_preferences", "allergies",
+        ]
 
     def validate_email(self, value):
         value = value.lower()
@@ -19,11 +22,16 @@ class RegisterSerializer(serializers.ModelSerializer):
         return value
 
     def create(self, validated_data):
+        diets = validated_data.pop("diet_preferences", [])
+        allergies = validated_data.pop("allergies", [])
         # username est obligatoire dans AbstractUser : on y met l'email
-        return User.objects.create_user(
+        user = User.objects.create_user(
             username=validated_data["email"],
             **validated_data
         )
+        user.diet_preferences.set(diets)
+        user.allergies.set(allergies)
+        return user
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -33,6 +41,12 @@ class UserSerializer(serializers.ModelSerializer):
             "id", "email", "full_name", "gender",
             "profile_picture", "diet_preferences", "allergies",
         ]
+        read_only_fields = ["id", "email"]
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    old_password = serializers.CharField()
+    new_password = serializers.CharField()
 
 
 class PasswordResetRequestSerializer(serializers.Serializer):

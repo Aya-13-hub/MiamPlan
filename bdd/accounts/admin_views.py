@@ -1,3 +1,4 @@
+from rest_framework.exceptions import ValidationError
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework import serializers, viewsets
 from rest_framework.permissions import AllowAny, IsAdminUser
@@ -94,3 +95,18 @@ class AdminUserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all().order_by("-date_joined")
     serializer_class = AdminUserSerializer
     permission_classes = [IsAdminUser]
+
+    def perform_update(self, serializer):
+        if serializer.instance.pk == self.request.user.pk:
+            data = self.request.data
+            if (data.get("role", "Administrateur") != "Administrateur"
+                    or data.get("status", "actif") != "actif"):
+                raise ValidationError(
+                    "Vous ne pouvez pas modifier votre propre rôle ou statut."
+                )
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        if instance.pk == self.request.user.pk:
+            raise ValidationError("Vous ne pouvez pas supprimer votre propre compte.")
+        instance.delete()

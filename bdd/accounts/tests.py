@@ -7,6 +7,8 @@ from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from recipes.models import Allergen, Diet
+
 from .models import PasswordResetCode
 
 User = get_user_model()
@@ -167,3 +169,110 @@ class AdminApiTests(ApiTestBase):
         self.client.force_authenticate(make_user("boss@example.com", is_staff=True))
         r = self.client.get("/api/admin/users/")
         self.assertEqual(r.status_code, 200)
+
+
+class ProfileTests(ApiTestBase):
+    def setUp(self):
+        super().setUp()
+        self.user = make_user("profile@example.com", "MotDePasse!2026")
+        self.client.force_authenticate(self.user)
+
+    def test_update_name_and_gender(self):
+        r = self.client.patch(
+            "/api/auth/me/", {"full_name": "Nouveau Nom", "gender": "male"}, format="json"
+        )
+        self.assertEqual(r.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.full_name, "Nouveau Nom")
+        self.assertEqual(self.user.gender, "male")
+
+    def test_email_cannot_be_changed(self):
+        self.client.patch("/api/auth/me/", {"email": "autre@example.com"}, format="json")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "profile@example.com")
+
+    def test_update_diets_and_allergies(self):
+        diet = Diet.objects.create(name="Vegan")
+        allergen = Allergen.objects.create(name="Gluten")
+        r = self.client.patch("/api/auth/me/", {
+            "diet_preferences": [diet.id], "allergies": [allergen.id],
+        }, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(list(self.user.diet_preferences.all()), [diet])
+        self.assertEqual(list(self.user.allergies.all()), [allergen])
+
+    def test_change_password(self):
+        r = self.client.post("/api/auth/change-password/", {
+            "old_password": "MotDePasse!2026", "new_password": "NouveauMotDePasse!2026",
+        })
+        self.assertEqual(r.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("NouveauMotDePasse!2026"))
+
+    def test_change_password_wrong_old_password(self):
+        r = self.client.post("/api/auth/change-password/", {
+            "old_password": "mauvais", "new_password": "NouveauMotDePasse!2026",
+        })
+        self.assertEqual(r.status_code, 400)
+
+    def test_change_password_weak_new_password(self):
+        r = self.client.post("/api/auth/change-password/", {
+            "old_password": "MotDePasse!2026", "new_password": "12345678",
+        })
+        self.assertEqual(r.status_code, 400)
+
+    def test_delete_requires_correct_password(self):
+        r = self.client.delete("/api/auth/me/", {"password": "mauvais"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertTrue(User.objects.filter(pk=self.user.pk).exists())
+
+    def test_delete_account(self):
+        r = self.client.delete("/api/auth/me/", {"password": "MotDePasse!2026"}, format="json")
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(User.objects.filter(pk=self.user.pk).exists())
+
+    def test_last_admin_cannot_delete_account(self):
+        boss = make_user("boss@example.com", "MotDePasse!2026", is_staff=True)
+        self.user.delete()
+        self.client.force_authenticate(boss)
+        r = self.client.delete("/api/auth/me/", {"password": "MotDePasse!2026"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertTrue(User.objects.filter(pk=boss.pk).exists())
+
+    def test_register_with_diets_and_allergies(self):
+        diet = Diet.objects.create(name="Halal")
+        allergen = Allergen.objects.create(name="Lactose")
+        r = self.client.post("/api/auth/register/", {
+            "email": "full@example.com", "full_name": "Complet", "gender": "female",
+            "password": "MotDePasse!2026",
+            "diet_preferences": [diet.id], "allergies": [allergen.id],
+        }, format="json")
+        self.assertEqual(r.status_code, 201)
+        user = User.objects.get(email="full@example.com")
+        self.assertEqual(list(user.diet_preferences.all()), [diet])
+        self.assertEqual(list(user.allergies.all()), [allergen])
+
+
+class AdminSelfProtectionTests(ApiTestBase):
+    def setUp(self):
+        super().setUp()
+        self.boss = make_user("boss@example.com", "MotDePasse!2026", is_staff=True)
+        self.client.force_authenticate(self.boss)
+
+    def test_admin_cannot_delete_self(self):
+        r = self.client.delete(f"/api/admin/users/{self.boss.id}/")
+        self.assertEqual(r.status_code, 400)
+        self.assertTrue(User.objects.filter(pk=self.boss.pk).exists())
+
+    def test_admin_cannot_demote_self(self):
+        r = self.client.patch(
+            f"/api/admin/users/{self.boss.id}/", {"role": "Utilisateur"}, format="json"
+        )
+        self.assertEqual(r.status_code, 400)
+        self.boss.refresh_from_db()
+        self.assertTrue(self.boss.is_staff)
+
+    def test_admin_can_delete_other_user(self):
+        other = make_user("other@example.com")
+        r = self.client.delete(f"/api/admin/users/{other.id}/")
+        self.assertEqual(r.status_code, 204)

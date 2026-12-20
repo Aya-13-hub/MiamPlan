@@ -8,17 +8,20 @@ from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.utils import timezone
 from rest_framework import generics
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import PasswordResetCode
 from .serializers import (
+    ChangePasswordSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     PasswordResetVerifySerializer,
     RegisterSerializer,
     UserSerializer,
+    
+
 )
 
 User = get_user_model()
@@ -32,34 +35,49 @@ class RegisterView(generics.CreateAPIView):
     permission_classes = [AllowAny]
 
 
-class MeView(generics.RetrieveAPIView):
+class MeView(generics.RetrieveUpdateDestroyAPIView):
+    """GET : profil. PATCH : modifier. DELETE : supprimer le compte (mot de passe requis)."""
     serializer_class = UserSerializer
+    permission_classes = [IsAuthenticated]
 
     def get_object(self):
         return self.request.user
 
+    def destroy(self, request, *args, **kwargs):
+        user = request.user
+        if not user.check_password(request.data.get("password", "")):
+            return Response({"detail": "Mot de passe incorrect."}, status=400)
+        other_admins = User.objects.filter(is_staff=True, is_active=True).exclude(pk=user.pk)
+        if user.is_staff and not other_admins.exists():
+            return Response(
+                {"detail": "Vous êtes le dernier administrateur : suppression impossible."},
+                status=400,
+            )
+        user.delete()
+        return Response(status=204)
 
-def _check_code(email, code):
-    """Retourne (user, entry) si le code est valide, sinon (None, None)."""
-    user = User.objects.filter(email__iexact=email).first()
-    if not user:
-        return None, None
-    entry = (
-        PasswordResetCode.objects.filter(user=user, used=False)
-        .order_by("-created_at")
-        .first()
-    )
-    if (
-        not entry
-        or entry.attempts >= MAX_ATTEMPTS
-        or timezone.now() - entry.created_at > CODE_TTL
-    ):
-        return None, None
-    if not check_password(code, entry.code_hash):
-        entry.attempts += 1
-        entry.save(update_fields=["attempts"])
-        return None, None
-    return user, entry
+
+class ChangePasswordView(APIView):
+    """Changement de mot de passe pour un utilisateur connecté."""
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request):
+        s = ChangePasswordSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        user = request.user
+        if not user.check_password(s.validated_data["old_password"]):
+            return Response(
+                {"old_password": ["Mot de passe actuel incorrect."]}, status=400
+            )
+        try:
+            validate_password(s.validated_data["new_password"], user)
+        except ValidationError as e:
+            return Response({"new_password": list(e.messages)}, status=400)
+        user.set_password(s.validated_data["new_password"])
+        user.save()
+        return Response({"detail": "Mot de passe modifié."})
 
 
 class PasswordResetRequestView(APIView):
@@ -124,3 +142,25 @@ class PasswordResetConfirmView(APIView):
         entry.used = True
         entry.save(update_fields=["used"])
         return Response({"detail": "Mot de passe modifié."})
+
+def _check_code(email, code):
+    """Retourne (user, entry) si le code est valide, sinon (None, None)."""
+    user = User.objects.filter(email__iexact=email).first()
+    if not user:
+        return None, None
+    entry = (
+        PasswordResetCode.objects.filter(user=user, used=False)
+        .order_by("-created_at")
+        .first()
+    )
+    if (
+        not entry
+        or entry.attempts >= MAX_ATTEMPTS
+        or timezone.now() - entry.created_at > CODE_TTL
+    ):
+        return None, None
+    if not check_password(code, entry.code_hash):
+        entry.attempts += 1
+        entry.save(update_fields=["attempts"])
+        return None, None
+    return user, entry
