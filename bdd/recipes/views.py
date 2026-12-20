@@ -1,10 +1,12 @@
-from datetime import date as date_cls
 from collections import defaultdict
+from datetime import date as date_cls
 from decimal import Decimal
-from django.utils import timezone
+
 from django.db import transaction
-from rest_framework.decorators import action
+from django.db.models import Case, IntegerField, ProtectedError, Value, When
+from django.utils import timezone
 from rest_framework import mixins, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import SAFE_METHODS, AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
@@ -15,10 +17,18 @@ from .models import (
     RecipeReview, ShoppingList, ShoppingListItem, UserIngredientStock, WeeklyPlan,
 )
 from .serializers import (
-    AllergenSerializer, DietSerializer, FavoriteSerializer, IngredientSerializer,
-    PlannedMealSerializer, RecipeSerializer, ReviewSerializer,
-    ShoppingListItemSerializer, ShoppingListSerializer, StockSerializer,
-    WeeklyPlanSerializer,
+    AllergenSerializer, BulkPlannedMealSerializer, DietSerializer,
+    FavoriteSerializer, IngredientSerializer, PlannedMealSerializer,
+    RecipeSerializer, ReviewSerializer, ShoppingListItemSerializer,
+    ShoppingListSerializer, StockSerializer, WeeklyPlanSerializer,
+)
+
+# Ordre des repas dans la journée (pour trier le menu du jour)
+MEAL_ORDER = ["petit_dejeuner", "dejeuner", "collation", "diner"]
+MEAL_RANK = Case(
+    *[When(meal_type=m, then=Value(i)) for i, m in enumerate(MEAL_ORDER)],
+    default=Value(len(MEAL_ORDER)),
+    output_field=IntegerField(),
 )
 
 
@@ -40,6 +50,16 @@ class PublicReadAdminWrite(viewsets.ModelViewSet):
         if self.request.method in SAFE_METHODS:
             return [AllowAny()]
         return [IsAdminUser()]
+
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {"detail": "Suppression impossible : cet élément est utilisé ailleurs "
+                           "(recette, stock ou liste de courses)."},
+                status=409,
+            )
 
 
 class DietViewSet(PublicReadAdminWrite):
@@ -91,6 +111,25 @@ class RecipeViewSet(PublicReadAdminWrite):
         if max_time is not None:
             qs = qs.filter(preparation_time__lte=max_time)
         return qs.distinct()
+
+    def get_serializer_context(self):
+        # planned_dates : dates à venir où l'utilisateur a planifié chaque recette
+        # (une seule requête pour toute la liste)
+        context = super().get_serializer_context()
+        planned = defaultdict(list)
+        user = self.request.user
+        if user.is_authenticated:
+            rows = (
+                PlannedMeal.objects.filter(
+                    weekly_plan__user=user, date__gte=timezone.localdate()
+                )
+                .order_by("date")
+                .values_list("recipe_id", "date")
+            )
+            for recipe_id, day in rows:
+                planned[recipe_id].append(day.isoformat())
+        context["planned_dates"] = planned
+        return context
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
@@ -193,7 +232,62 @@ class PlannedMealViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return super().get_queryset().filter(weekly_plan__user=self.request.user)
+        return (
+            super().get_queryset()
+            .filter(weekly_plan__user=self.request.user)
+            .annotate(meal_rank=MEAL_RANK)
+            .order_by("date", "meal_rank")
+        )
+
+    @action(detail=False, methods=["post"], url_path="bulk")
+    def bulk(self, request):
+        """Planifie une recette sur plusieurs dates (SCRUM-35).
+
+        on_conflict : fail (409, rien créé), skip (ignore les créneaux pris), replace.
+        """
+        s = BulkPlannedMealSerializer(data=request.data, context={"request": request})
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        plan, recipe, meal_type = d["weekly_plan"], d["recipe"], d["meal_type"]
+        dates = sorted(set(d["dates"]))
+        on_conflict = d["on_conflict"]
+
+        existing = {
+            m.date: m
+            for m in PlannedMeal.objects.filter(
+                weekly_plan=plan, meal_type=meal_type, date__in=dates
+            ).select_related("recipe")
+        }
+        conflicts = [
+            {"date": day.isoformat(), "meal_id": m.id, "recipe": m.recipe.name}
+            for day, m in sorted(existing.items())
+        ]
+        if conflicts and on_conflict == "fail":
+            return Response(
+                {"detail": "Certains créneaux sont déjà occupés.", "conflicts": conflicts},
+                status=409,
+            )
+
+        created, replaced, skipped = [], [], []
+        with transaction.atomic():
+            for day in dates:
+                current = existing.get(day)
+                if current and on_conflict == "skip":
+                    skipped.append(day.isoformat())
+                elif current:
+                    current.recipe = recipe
+                    current.save(update_fields=["recipe"])
+                    replaced.append(day.isoformat())
+                else:
+                    PlannedMeal.objects.create(
+                        weekly_plan=plan, recipe=recipe, date=day, meal_type=meal_type
+                    )
+                    created.append(day.isoformat())
+
+        status = 201 if (created or replaced) else 200
+        return Response(
+            {"created": created, "replaced": replaced, "skipped": skipped}, status=status
+        )
 
 
 class TodayMenuView(APIView):
@@ -210,7 +304,8 @@ class TodayMenuView(APIView):
         meals = (
             PlannedMeal.objects.filter(weekly_plan__user=request.user, date=day)
             .select_related("recipe")
-            .order_by("meal_type")
+            .annotate(meal_rank=MEAL_RANK)
+            .order_by("meal_rank")
         )
         data = PlannedMealSerializer(meals, many=True, context={"request": request}).data
         return Response({"date": day.isoformat(), "meals": data})
